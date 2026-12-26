@@ -1,9 +1,8 @@
 {
   "extends": "expo/tsconfig.base",
- "compilerOptions": {
-    "baseUrl": "./src",
+  "compilerOptions": {
     "paths": {
-      "@/*": ["*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [

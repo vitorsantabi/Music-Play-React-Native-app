@@ -1,67 +1,54 @@
-### Music+ 🎵
+# Music+
 
-Bem-vindo ao Music+, um aplicativo moderno e elegante de player de música, desenvolvido com React Native e Expo.
-Este projeto apresenta uma interface premium com efeitos de glassmorphism, animações suaves e um sistema de navegação robusto.
+Player de música em React Native 0.88 e Expo SDK 58. O catálogo local reúne 135 faixas de 10 álbuns e 5 artistas. As telas usam as capas dos discos, controles sobre vidro e navegação em português.
 
-✨ **Novos Recursos & Funcionalidades**
-🎨 **UI/UX Moderna & Premium**
-- **Design Glassmorphism:** Uso de `expo-blur` para criar cabeçalhos, mini-players e sobreposições com efeito de vidro realista.
-- **Tipografia e Cores:** Combinação da família de fontes Poppins, fundos profundamente escuros e gradientes vibrantes nos botões e destaques.
-- **Micro-interações:** Animações fluídas utilizando `react-native-reanimated` nas transições de telas e nos componentes em destaque.
+## Music+ no iPhone
 
-🎧 **Player de Música Completo**
-- **Componente Centralizado (`AlbumPlayer`)**: Um excelente player genérico capaz de rodar qualquer álbum dinamicamente usando a nova capa para preencher o fundo de forma desfocada criando um ambiente visual imersivo e colorido com a cara do álbum.
-- **Controles Reais de Áudio**: Integração total com `expo-av` para reproduzir áudios MP3 e M4A. Capacidade de `Play/Pause`, `Next/Previous`, Botão `Shuffle` e Slider de progresso para avançar a música em tempo real!
-- **Discoteca Pessoal Real**: Telas criadas e músicas mapeadas para artistas incríveis como Marina, Duda Beat, Joji, Slayyyter e Tove Lo contemplando mais de 8 álbuns!
+| Início | Player |
+| --- | --- |
+| <img src="docs/screenshots/Inicio.png" width="320" alt="Início com favoritos e álbuns recentes"> | <img src="docs/screenshots/Player.png" width="320" alt="Player em tela cheia com a capa de The Family Jewels"> |
 
-🛠 **Destaques Técnicos**
-- **Arquitetura Baseada em Arquivos (Expo Router):** Navegação fluida, transições animadas personalizadas no `_layout`, suportando roteamento aninhado e navegação sem telas em branco.
-- **Mapeamento de Dados Otimizado**: Separação clara de Metadados e arquivos locais em estruturas de array eficientes (`jojiDataMusic.ts`, etc), em vez de poluir os componentes da UI.
-- **TypeScript & Qualidade**: Base de código toda tipada com checagem rigorosa, zero telas brancas e estrutura sustentável.
+Capturas do iPhone 13 mini no Expo Go.
 
----
-## 📱 Imagens do projeto.
+## Executar
 
+Com Node.js 24 ou 26, npm e o simulador do Xcode instalado, execute na raiz do projeto
 
+```sh
+npm ci
+npm run ios
+```
 
+Para iniciar o Metro e escolher outro dispositivo, use `npm start`. Para o emulador do Android, use `npm run android`. No Expo Go use uma versão compatível com o SDK 58. Durante o desenvolvimento, mantenha o Metro ativo para servir os arquivos locais.
 
+## Reprodução
+
+- **Início** mostra destaques e passa a exibir o histórico depois da primeira reprodução.
+- **Novidades** organiza os discos locais por ano. **Rádio** embaralha as faixas do catálogo por artista ou gênero.
+- **Biblioteca** reúne os favoritos, os álbuns salvos e o histórico. As preferências ficam no aparelho.
+- **Buscar** encontra álbuns, artistas e músicas com ou sem acentos.
+- Toque na capa do miniplayer para abrir o player. Toque no título para ver o álbum ou no nome do artista para abrir o perfil.
+- Arraste a barra superior de tempo ou toque em um ponto dela. A segunda barra controla o volume do player.
+- Use a estrela para favoritar uma faixa. Use o menu de uma música para colocá-la a seguir. Na fila, o modo aleatório percorre todas as faixas antes de reiniciar. A repetição mantém a música atual.
+
+## Verificação
+
+```sh
+npm test
+npm run typecheck
+npm run lint
+npx expo-doctor
+```
+
+Os testes conferem o mapeamento dos arquivos, a ordem da fila, o modo aleatório, a inserção da próxima faixa e a busca sem acentos.
+
+## Código e mídias
+
+- `src/app` contém as abas e as rotas de artista, álbum e coleção.
+- `src/data/catalog.ts` centraliza os metadados. Cada faixa referencia um arquivo em `src/albuns`.
+- `src/contexts/AudioContext.tsx` controla uma instância do expo-audio. A ordem de reprodução fica em `src/data/queue.ts`.
+- `src/images/hd` contém capas de 1800 × 1800 pixels, retratos e fotos de perfil. `assets/images/hd` contém ícones e imagens de abertura. Os originais continuam nas pastas de origem.
+
+## Vídeo da versão anterior
 
 https://github.com/user-attachments/assets/8097f803-bc43-40d2-b8df-6ee3436659ed
-
-
-
-
-## 🚀 Get Started
-
-1. **Install dependencies**
-
-
-   ```bash
-   npm install
-   ```
-
-2. **Start the app**
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a:
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-## 📱 Estrutura do Projeto
-
-- **`src/app`**: Telas principais da aplicação, agrupadas em abas (`(tabs)`) e sub-rotas como `/pages` (perfil artístico) e `/play` (telas de escuta de álbuns).
-- **`src/components/ui`**: Componentes de UI modulares como `AlbumPlayer`, `GradientCard`, `MediaItem` e `SearchBar`.
-- **`src/constants`**: Variáveis fixas de Estilo (Cores Globais com suporte dark dinâmico, Fontes, Sombras e Espaçamentos).
-- **`src/data`**: Toda a camada estrutural de metadados das Músicas ligando o app ao áudio real.
-- **`src/albuns`**: Localização dos artefatos multimídia, músicas MP3 e M4A.
-
-## 🤝 Join the Community
-
-- [Expo on GitHub](https://github.com/expo/expo)
-- [Discord community](https://chat.expo.dev)

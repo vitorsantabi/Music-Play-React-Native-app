@@ -1,277 +1,170 @@
-import { Audio } from "expo-av";
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEventListener } from "expo";
+import { setAudioModeAsync, useAudioPlayer, type AudioPlayer } from "expo-audio";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Alert } from "react-native";
+import { albums, tracks, forAlbum, type Track } from "@/data/catalog";
+import { advance, makeQueue, playNext, type Queue, shuffle } from "@/data/queue";
 
-export interface Track {
-  name: string;
-  source: any;
-}
-
-export interface AudioState {
-  /** Currently loaded track list */
-  tracks: Track[];
-  /** Index of the active track */
-  trackIndex: number;
-  /** Whether audio is currently playing */
-  isPlaying: boolean;
-  /** Duration in seconds */
-  duration: number | null;
-  /** Current position in seconds */
-  position: number;
-  /** Album metadata */
-  albumTitle: string;
-  artistName: string;
-  albumCover: any;
-  accentColors: readonly [string, string];
-  albumLink: string;
-  /** Modes */
-  isRepeat: boolean;
-  isShuffle: boolean;
-}
-
-export interface AudioContextValue extends AudioState {
-  /** Load an album and start playback from a given track index */
-  loadAlbum: (params: {
-    tracks: Track[];
-    trackIndex?: number;
-    albumTitle: string;
-    artistName: string;
-    albumCover: any;
-    accentColors?: readonly [string, string];
-    albumLink?: string;
-  }) => void;
-  /** Play / pause toggle */
-  playPause: () => Promise<void>;
-  /** Skip to next track */
-  nextTrack: () => void;
-  /** Go to previous track */
-  previousTrack: () => void;
-  /** Jump to a specific track by index */
-  selectTrack: (index: number) => void;
-  /** Seek to a position (0-1) */
-  seekTo: (percentage: number) => Promise<void>;
-  /** Toggle shuffle */
-  toggleShuffle: () => void;
-  /** Toggle repeat */
-  toggleRepeat: () => void;
-}
-
-const AudioCtx = createContext<AudioContextValue | null>(null);
-
-export function useAudio(): AudioContextValue {
-  const ctx = useContext(AudioCtx);
-  if (!ctx) throw new Error("useAudio must be used within an AudioProvider");
-  return ctx;
-}
-
-const DEFAULT_ACCENT: readonly [string, string] = ["#8B5CF6", "#EC4899"];
-
-export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const soundRef = useRef<Audio.Sound | null>(null);
-
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [trackIndex, setTrackIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [duration, setDuration] = useState<number | null>(null);
-  const [position, setPosition] = useState(0);
-  const [albumTitle, setAlbumTitle] = useState("");
-  const [artistName, setArtistName] = useState("");
-  const [albumCover, setAlbumCover] = useState<any>(null);
-  const [accentColors, setAccentColors] = useState<readonly [string, string]>(DEFAULT_ACCENT);
-  const [albumLink, setAlbumLink] = useState("");
-  const [isRepeat, setIsRepeat] = useState(false);
-  const [isShuffle, setIsShuffle] = useState(false);
-
-  // Keep latest values in refs for use inside callbacks
-  const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
-  const trackIndexRef = useRef(trackIndex);
-  trackIndexRef.current = trackIndex;
-  const isRepeatRef = useRef(isRepeat);
-  isRepeatRef.current = isRepeat;
-  const isShuffleRef = useRef(isShuffle);
-  isShuffleRef.current = isShuffle;
-
-  // Configure audio mode once
-  useEffect(() => {
-    Audio.setAudioModeAsync({
-      staysActiveInBackground: true,
-      playsInSilentModeIOS: true,
-    });
-  }, []);
-
-  const loadIdRef = useRef(0);
-
-  // Internal: load and play a sound for a given index
-  const loadSound = useCallback(async (index: number, trackList?: Track[]) => {
-    const list = trackList || tracksRef.current;
-    if (!list.length || index < 0 || index >= list.length) return;
-
-    const currentLoadId = ++loadIdRef.current;
-
-    try {
-      // Synchronously detach the previous sound to prevent other calls from referencing it
-      const oldSound = soundRef.current;
-      soundRef.current = null;
-
-      // Unload previous
-      if (oldSound) {
-        try { await oldSound.unloadAsync(); } catch {}
-      }
-
-      // Abort if superseded during unload
-      if (currentLoadId !== loadIdRef.current) return;
-
-      const { sound: newSound, status } = await Audio.Sound.createAsync(
-        list[index].source
-      );
-
-      // Abort and discard if superseded during loading
-      if (currentLoadId !== loadIdRef.current) {
-        try { await newSound.unloadAsync(); } catch {}
-        return;
-      }
-
-      soundRef.current = newSound;
-      setIsPlaying(true);
-      await newSound.playAsync();
-
-      if (status.isLoaded) {
-        setDuration(status.durationMillis ? status.durationMillis / 1000 : null);
-      }
-
-      newSound.setOnPlaybackStatusUpdate((status) => {
-        if (status.isLoaded) {
-          setDuration(status.durationMillis ? status.durationMillis / 1000 : null);
-          setPosition(status.positionMillis / 1000);
-          setIsPlaying(status.isPlaying);
-          if (status.didJustFinish) {
-            if (isRepeatRef.current) {
-              newSound.replayAsync();
-            } else {
-              let next: number;
-              if (isShuffleRef.current) {
-                next = Math.floor(Math.random() * tracksRef.current.length);
-              } else {
-                next = (trackIndexRef.current + 1) % tracksRef.current.length;
-              }
-              setTrackIndex(next);
-              trackIndexRef.current = next;
-              loadSound(next);
-            }
-          }
-        }
-      });
-    } catch (error) {
-      console.error("Error loading sound:", error);
-    }
-  }, []);
-
-  // Explicit loadSound is used for all transitions now.
-
-  // Public API
-
-  const loadAlbum = useCallback(
-    (params: {
-      tracks: Track[];
-      trackIndex?: number;
-      albumTitle: string;
-      artistName: string;
-      albumCover: any;
-      accentColors?: readonly [string, string];
-      albumLink?: string;
-    }) => {
-      const idx = params.trackIndex ?? 0;
-      setTracks(params.tracks);
-      tracksRef.current = params.tracks;
-      setTrackIndex(idx);
-      trackIndexRef.current = idx;
-      setAlbumTitle(params.albumTitle);
-      setArtistName(params.artistName);
-      setAlbumCover(params.albumCover);
-      setAccentColors(params.accentColors ?? DEFAULT_ACCENT);
-      setAlbumLink(params.albumLink ?? "");
-      setPosition(0);
-      setDuration(null);
-      // Load immediately with the new track list
-      loadSound(idx, params.tracks);
-    },
-    [loadSound]
-  );
-
-  const playPause = useCallback(async () => {
-    if (!soundRef.current) return;
-    if (isPlaying) {
-      await soundRef.current.pauseAsync();
-    } else {
-      await soundRef.current.playAsync();
-    }
-  }, [isPlaying]);
-
-  const nextTrack = useCallback(() => {
-    if (!tracksRef.current.length) return;
-    let next: number;
-    if (isShuffleRef.current) {
-      next = Math.floor(Math.random() * tracksRef.current.length);
-    } else {
-      next = (trackIndexRef.current + 1) % tracksRef.current.length;
-    }
-    setTrackIndex(next);
-    trackIndexRef.current = next;
-    loadSound(next);
-  }, [loadSound]);
-
-  const previousTrack = useCallback(() => {
-    if (!tracksRef.current.length) return;
-    const next = (trackIndexRef.current - 1 + tracksRef.current.length) % tracksRef.current.length;
-    setTrackIndex(next);
-    trackIndexRef.current = next;
-    loadSound(next);
-  }, [loadSound]);
-
-  const selectTrack = useCallback((index: number) => {
-    setTrackIndex(index);
-    trackIndexRef.current = index;
-    loadSound(index);
-  }, [loadSound]);
-
-  const seekTo = useCallback(async (percentage: number) => {
-    if (soundRef.current && duration) {
-      await soundRef.current.setPositionAsync(percentage * duration * 1000);
-    }
-  }, [duration]);
-
-  const toggleShuffle = useCallback(() => setIsShuffle((p) => !p), []);
-  const toggleRepeat = useCallback(() => setIsRepeat((p) => !p), []);
-
-  const value: AudioContextValue = {
-    tracks,
-    trackIndex,
-    isPlaying,
-    duration,
-    position,
-    albumTitle,
-    artistName,
-    albumCover,
-    accentColors,
-    albumLink,
-    isRepeat,
-    isShuffle,
-    loadAlbum,
-    playPause,
-    nextTrack,
-    previousTrack,
-    selectTrack,
-    seekTo,
-    toggleShuffle,
-    toggleRepeat,
-  };
-
-  return <AudioCtx.Provider value={value}>{children}</AudioCtx.Provider>;
+const storageKey = "music-plus.library.v1";
+const empty = {
+  favorites: [] as string[],
+  saved: [] as string[],
+  following: [] as string[],
+  recent: [] as string[],
 };
+type Library = typeof empty;
+const initial = forAlbum(albums[3]);
+
+// AudioPlayer exposes its native mixer as a writable property.
+function adjustVolume(player: AudioPlayer, value: number) {
+  player.volume = value;
+}
+
+function usePlayback() {
+  const player = useAudioPlayer(null, { updateInterval: 300 });
+  const [library, setLibrary] = useState(empty);
+  const [hydrated, setHydrated] = useState(false);
+  const [expanded, expand] = useState(false);
+  const [repeat, repeatOne] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [queue, setQueue] = useState(() => makeQueue(initial, initial[0]));
+  const latest = useRef(queue);
+  const loaded = useRef(false);
+  const current = queue.order[queue.index];
+
+  useEffect(() => {
+    setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true }).catch(console.warn);
+    let active = true;
+    AsyncStorage.getItem(storageKey)
+      .then((raw) => {
+        if (!raw || !active) return;
+        const data = JSON.parse(raw);
+        if (!Object.keys(empty).every((k) => Array.isArray(data[k]))) return;
+        setLibrary(data);
+        const last = tracks.find((t) => t.id === data.recent[0]);
+        if (last && !loaded.current) {
+          const restored = makeQueue(forAlbum(last.album), last);
+          latest.current = restored;
+          setQueue(restored);
+        }
+      })
+      .catch(console.warn)
+      .finally(() => {
+        if (active) setHydrated(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (hydrated) AsyncStorage.setItem(storageKey, JSON.stringify(library)).catch(console.warn);
+  }, [library, hydrated]);
+
+  function toggle(key: Exclude<keyof Library, "recent">, id: string) {
+    setLibrary((l) => ({
+      ...l,
+      [key]: l[key].includes(id) ? l[key].filter((item) => item !== id) : [id, ...l[key]],
+    }));
+  }
+  function change(q: Queue) {
+    latest.current = q;
+    setQueue(q);
+  }
+  function failed() {
+    if (!loaded.current) return;
+    loaded.current = false;
+    setPlaying(false);
+    Alert.alert("Não foi possível tocar a faixa", "Tente novamente ou avance para a próxima música.");
+  }
+  function start(q: Queue) {
+    const song = q.order[q.index];
+    change(q);
+    loaded.current = true;
+    try {
+      player.replace(song.source);
+      player.play();
+      setLibrary((l) => ({
+        ...l,
+        recent: [song.id, ...l.recent.filter((id) => id !== song.id)].slice(0, 60),
+      }));
+    } catch {
+      failed();
+    }
+  }
+  function play(list: Track[], song = list[0], random = false) {
+    if (song && list.includes(song)) start(makeQueue(list, song, random));
+  }
+  function playMix(list: Track[]) {
+    if (list.length) play(list, shuffle(list)[0], true);
+  }
+  function pauseOrResume() {
+    if (!loaded.current) start(latest.current);
+    else if (player.playing) player.pause();
+    else player.play();
+  }
+  function next() {
+    start(advance(latest.current, 1));
+  }
+  function previous() {
+    start(advance(latest.current, -1));
+  }
+  function jump(index: number) {
+    if (latest.current.order[index]) start({ ...latest.current, index });
+  }
+  function enqueue(t: Track) {
+    change(playNext(latest.current, t));
+  }
+  function toggleShuffle() {
+    const q = latest.current;
+    change(makeQueue(q.original, q.order[q.index], !q.random));
+  }
+  useEventListener(player, "playbackStatusUpdate", (s) => {
+    if (s.error) {
+      failed();
+      return;
+    }
+    setPlaying(s.playing);
+    if (s.didJustFinish && loaded.current) {
+      if (repeat) start(latest.current);
+      else next();
+    }
+  });
+  function seek(seconds: number) {
+    if (player.isLoaded)
+      player.seekTo(Math.max(0, Math.min(seconds, player.duration))).catch(console.warn);
+  }
+  return {
+    player,
+    queue,
+    current,
+    playing,
+    expanded,
+    expand,
+    play,
+    playMix,
+    pauseOrResume,
+    next,
+    previous,
+    jump,
+    enqueue,
+    toggleShuffle,
+    repeat,
+    repeatOne,
+    seek,
+    volume: (v: number) => adjustVolume(player, v),
+    library,
+    toggle,
+  };
+}
+
+const AudioContext = createContext<ReturnType<typeof usePlayback> | null>(null);
+export function AudioProvider({ children }: React.PropsWithChildren) {
+  const value = usePlayback();
+  return <AudioContext.Provider value={value}>{children}</AudioContext.Provider>;
+}
+export function useAudio() {
+  const value = useContext(AudioContext);
+  if (!value) throw Error("AudioProvider ausente");
+  return value;
+}
